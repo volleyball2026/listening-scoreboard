@@ -164,7 +164,8 @@
       for (let i = 0; i < c.length; i++) { const j = at + i; if (j >= 0 && j < WIN) out[j] += c[i] * g; }
     };
     const make = () => {
-      const out = Float32Array.from(cut(pick(noises), WIN)), nr = rms(out), snr = -3 + R() * 21; let y = 0; const u = R();
+      const out = Float32Array.from(cut(pick(noises), WIN)), nr = rms(out), snr = R() < 0.7 ? -3 + R() * 21 : 18 + R() * 27; let y = 0; // 가까운 마이크나 조용한 곳(소음보다 18~45dB 큰 외침)도 배운다
+      const u = R();
       if (u < 0.55) { y = 1 + Math.floor(R() * nW); place(out, pick(W[y - 1]), snr, true, nr); }
       else if (u < 0.75 && other.length) { const o = pick(other); place(out, o.length > WIN ? cut(o, Math.floor(SR * (0.4 + R()))) : o, snr, true, nr); }
       else if (u < 0.92) { // 헷갈리는 소리: 단어의 반쪽, 또는 서로 다른 단어의 앞뒤를 이은 소리

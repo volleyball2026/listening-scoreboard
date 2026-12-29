@@ -39,4 +39,10 @@ test('서브 표시를 눌러 첫 서브와 순서를 고친다', () => {
   g = G.tapServe(g, 1, R); A.deepEqual(g.order, [0, 2]);
   g = G.tapServe(run(g, '1').g, 0, R); A.deepEqual([g.serve, g.order], [0, [1, 2]]);
 });
+test('말로 하는 취소는 바로 앞이 득점일 때만 된다', () => {
+  const a = G.newGame(0), b = run(a, '0').g; A.equal(G.lastWasPoint(a, b), true); A.equal(G.lastWasPoint(undefined, a), false);
+  A.equal(G.lastWasPoint(b, { ...b, swap: true }), false); A.equal(G.lastWasPoint(b, G.tapServe(b, 1, R)), false); A.equal(G.lastWasPoint(b, G.newGame(0)), false);
+  const c = run(a, '0'.repeat(24)).g, d = run(c, '0').g; A.deepEqual(d.score, [0, 0]); A.equal(G.lastWasPoint(c, d), true);
+  const e = run(a, set(1) + '1'.repeat(24)).g, f = run(e, '1').g; A.equal(f.over, 1); A.equal(G.lastWasPoint(e, f), true); A.equal(G.lastWasPoint(f, G.newGame(0)), false);
+});
 test('원래 상태는 바뀌지 않아 되돌리기가 안전하다', () => { const g = G.newGame(0), j = JSON.stringify(g); run(g, set(0)); A.equal(JSON.stringify(g), j); });
