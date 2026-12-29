@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>듣는 점수판</title>
+<meta name="claude:search" content="배구 경기에서 팀 이름을 외치면 점수가 올라가는 음성 인식 점수판. 빨강과 파랑으로 나뉜 큰 점수판, 목소리와 체육관 소음을 녹음해 학습시키는 화면, 인식률을 재는 시험 화면이 있다. Voice-controlled volleyball scoreboard.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Noto+Sans+KR:wght@400;700;900&display=swap">
+<style>
+:root{color-scheme:light;--red:#d3222a;--blue:#1450b4;--yel:#ffd21f;--ink:#14171c;--line:#d9dce1}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.55 'Noto Sans KR','Malgun Gothic',sans-serif;display:flex;flex-direction:column;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;padding:8px 18px;border:2px solid var(--ink);border-radius:8px;background:#fff;font-weight:700;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+button.go{background:var(--yel)}
+:focus-visible{outline:4px solid var(--ink);outline-offset:2px;box-shadow:0 0 0 2px #fff}
+nav{display:flex;border-bottom:2px solid var(--ink)}
+nav button{flex:1;border:0;border-radius:0;padding:8px 4px}
+nav button[aria-current=page]{background:var(--ink);color:#fff}
+main{flex:1;min-height:0;overflow:auto}
+main[hidden]{display:none!important}
+#board{display:flex;flex-direction:column;overflow:hidden}
+.court{flex:1;display:grid;grid-template-columns:1fr 1fr;min-height:260px}
+.court button{border:0;border-radius:0;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px;min-height:0;overflow:hidden}
+.a{background:var(--red)}.b{background:var(--blue)}
+.court button.a{background:var(--red)}.court button.b{background:var(--blue)}
+.court b{font:400 min(38vw,52vh)/1.1 Anton,Impact,sans-serif;font-variant-numeric:tabular-nums}
+.court span{font-size:clamp(18px,3.4vw,36px);font-weight:900}
+.court .flash{animation:f .9s}
+@keyframes f{0%,50%{box-shadow:inset 0 0 0 24px var(--yel)}}
+@media(prefers-reduced-motion:reduce){.court .flash{animation:none;box-shadow:inset 0 0 0 16px var(--yel)}}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 16px}
+.bar p{margin:0;flex:1 1 200px}
+.wrap{max-width:900px;margin:auto;padding:24px 16px 48px}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:0 0 8px;font-weight:900}
+h2{font-size:20px;margin:0}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:18px 0;border-top:1px solid var(--line)}
+.row p{margin:2px 0 0}.row div:last-child{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.row input{width:100%;max-width:280px;min-height:44px;border:2px solid var(--ink);border-radius:8px;padding:6px 10px;font-weight:700}
+.sw{display:inline-block;width:14px;height:14px;margin-right:8px}
+#cue{min-height:170px;display:grid;place-items:center;text-align:center;font-weight:900;font-size:clamp(28px,7vw,60px);line-height:1.2;padding:16px;margin:18px 0;background:#eceef1}
+#cue.a,#cue.b{color:#fff}#cue.a{background:var(--red)}#cue.b{background:var(--blue)}#cue.o{background:var(--yel)}
+.meter{height:14px;background:#e3e6ea;overflow:hidden}.meter i{display:block;height:100%;width:0;background:var(--ink)}
+.live{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center;margin:12px 0}
+.meter i.a{background:var(--red)}.meter i.b{background:var(--blue)}
+progress{width:100%;height:14px;accent-color:var(--ink)}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:8px 4px;border-bottom:1px solid var(--line)}td{font-weight:700}
+label{display:flex;gap:10px;align-items:center;min-height:44px}input[type=range]{flex:1;accent-color:var(--ink)}input[type=checkbox]{width:22px;height:22px;accent-color:var(--ink)}
+.msg{font-weight:700;min-height:1.6em}
+@media(max-width:560px){.row{grid-template-columns:1fr}.row div:last-child{justify-content:flex-start}}
+</style></head><body>
+<nav><button id="t-board">점수판</button><button id="t-setup">목소리 등록</button><button id="t-test">인식 시험</button></nav>
+
+<main id="board" hidden>
+  <div class="court"><button class="a" id="pa"><span class="na"></span><b id="sa">0</b></button><button class="b" id="pb"><span class="nb"></span><b id="sb">0</b></button></div>
+  <div class="bar"><button class="go" id="listen">듣기 시작</button><button id="undo">되돌리기</button><button id="reset">0 대 0으로</button>
+    <label><input type="checkbox" id="say" checked>점수 읽어주기</label><p id="bmsg" role="status"></p></div>
+</main>
+
+<main id="setup" hidden><div class="wrap">
+  <h1>목소리 등록</h1>
+  <p>경기할 체육관에서, 실제로 태블릿을 둘 자리에 놓고 녹음하세요. 외칠 사람마다 두 팀의 말을 각각 5번씩 녹음하면 됩니다. 녹음은 이 기기에만 저장됩니다.</p>
+  <div id="cue2" class="msg" role="status"></div><div class="meter"><i id="lv2"></i></div>
+  <div id="rows"></div>
+  <div class="row"><div><h2>학습</h2><p id="tmsg">단어마다 5번 이상, 체육관 소리 10초 이상이 필요합니다.</p><progress id="prog" max="1" value="0" hidden></progress></div><div><button class="go" id="train">학습 시작</button></div></div>
+</div></main>
+
+<main id="test" hidden><div class="wrap">
+  <h1>인식 시험</h1>
+  <p>화면에 나오는 말을 코트에서 외치세요. 18번 중 6번은 점수와 상관없는 말로, 이때는 점수가 올라가면 안 됩니다.</p>
+  <div id="cue">준비되면 시작을 누르세요</div>
+  <div class="bar" style="padding:0"><button class="go" id="start">시험 시작</button><button id="save" disabled>시험 녹음 저장</button><p id="xmsg" class="msg" role="status"></p></div>
+  <div class="live"><span>소리 크기</span><div class="meter"><i id="lv"></i></div><span class="na"></span><div class="meter"><i id="ma" class="a"></i></div><span class="nb"></span><div class="meter"><i id="mb" class="b"></i></div></div>
+  <label>확신 기준 <input type="range" id="th" min="0.5" max="0.95" step="0.05"><output id="tho"></output></label>
+  <p>헛점수가 나면 올리고, 외침을 놓치면 내리세요.</p>
+  <table><tbody id="res"></tbody></table>
+</div></main>
+
+<script src="src/kws.js"></script>
+<script>{
+const $ = i => document.getElementById(i), wait = ms => new Promise(r => setTimeout(r, ms)), SR = KWS.SR;
+// ---------- 저장 (이 기기의 IndexedDB) ----------
+let S = { names: ['빨강 득점', '파랑 득점'], clips: [[], []], other: [], noise: [], net: null, score: [0, 0], log: [], th: 0.8, say: true };
+const open = new Promise((ok, no) => { try { const r = indexedDB.open('scoreboard', 1); r.onupgradeneeded = () => r.result.createObjectStore('s'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); } catch (e) { no(e); } });
+open.catch(() => {});
+const save = async () => { try { (await open).transaction('s', 'readwrite').objectStore('s').put(S, 'state'); } catch (e) { console.warn('저장 실패', e); } };
+const loadS = async () => { try { const db = await open; const v = await new Promise((ok, no) => { const q = db.transaction('s').objectStore('s').get('state'); q.onsuccess = () => ok(q.result); q.onerror = no; }); if (v) S = { ...S, ...v }; } catch (e) { console.warn('불러오기 실패', e); } };
+
+// ---------- 마이크 ----------
+let ctx, stream, sinks = new Set(), level = 0;
+async function mic() {
+  if (stream && stream.active) { await ctx.resume(); return; }
+  if (!navigator.mediaDevices) throw new Error('이 주소에서는 마이크를 쓸 수 없습니다. https 주소로 열어 주세요.');
+  try {
+    // 통화용 소음 제거는 외침까지 깎아내므로 모두 끈다
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch (e) { throw new Error(e.name === 'NotFoundError' ? '마이크를 찾지 못했습니다.' : '마이크를 사용할 수 없습니다. 브라우저에서 이 페이지를 열고 마이크를 허용해 주세요.'); }
+  ctx = new AudioContext({ sampleRate: SR });
+  const src = ctx.createMediaStreamSource(stream), sp = ctx.createScriptProcessor(2048, 1, 1);
+  sp.onaudioprocess = e => { const x = Float32Array.from(e.inputBuffer.getChannelData(0)); level = KWS.rms(x); sinks.forEach(f => f(x)); const w = Math.min(100, Math.max(0, (20 * Math.log10(level + 1e-6) + 70) * 1.5)) + '%'; $('lv').style.width = $('lv2').style.width = w; };
+  src.connect(sp); sp.connect(ctx.destination); await ctx.resume();
+  try { await navigator.wakeLock.request('screen'); } catch (e) {}
+}
+function closeMic() { if (stream) stream.getTracks().forEach(t => t.stop()); if (ctx) ctx.close(); stream = ctx = null; $('lv').style.width = $('lv2').style.width = 0; }
+async function record(sec) {
+  const parts = []; let n = 0;
+  await new Promise(ok => { const f = x => { parts.push(x); n += x.length; if (n >= sec * SR) { sinks.delete(f); ok(); } }; sinks.add(f); });
+  const o = new Float32Array(n); let i = 0; for (const p of parts) { o.set(p, i); i += p.length; } return o;
+}
+
+// ---------- 화면 ----------
+const tabs = ['board', 'setup', 'test']; let busy = false;
+function show(t) { if (busy) return; stop(); closeMic(); for (const k of tabs) { $(k).hidden = k !== t; $('t-' + k).toggleAttribute('aria-current', false); } $('t-' + t).setAttribute('aria-current', 'page'); }
+for (const k of tabs) $('t-' + k).onclick = () => show(k);
+const secs = a => Math.round(a.reduce((s, x) => s + x.length, 0) / SR);
+function draw() {
+  document.querySelectorAll('.na').forEach(e => e.textContent = S.names[0]); document.querySelectorAll('.nb').forEach(e => e.textContent = S.names[1]);
+  $('sa').textContent = S.score[0]; $('sb').textContent = S.score[1]; $('th').value = S.th; $('tho').textContent = Math.round(S.th * 100) + '%'; $('say').checked = S.say;
+  for (const k of [0, 1]) { $('c' + k).textContent = S.clips[k].length + '번 녹음됨'; $('w' + k).value = S.names[k]; }
+  $('c2').textContent = secs(S.other) + '초 녹음됨. "나이스", "마이", "아웃"처럼 경기 중에 쓰는 말과 잡담, 서로 부르는 소리를 녹음하세요.';
+  $('c3').textContent = secs(S.noise) + '초 녹음됨. 공 튀는 소리와 발소리가 나는 상태에서, 정해진 두 외침만 빼고 녹음하세요.';
+}
+const row = (id, title, txt, btn) => `<div class="row"><div>${title}<p id="c${id}">${txt}</p></div><div><button id="r${id}">${btn}</button><button id="d${id}">지우기</button></div></div>`;
+$('rows').innerHTML = [0, 1].map(k => row(k, `<h2><i class="sw ${'ab'[k]}"></i>${k ? '오른쪽' : '왼쪽'} 팀 외침</h2><input id="w${k}" maxlength="12" aria-label="${k ? '오른쪽' : '왼쪽'} 팀이 득점하면 외칠 말">`, '', '5번 녹음')).join('') + row(2, '<h2>다른 말</h2>', '', '15초 녹음') + row(3, '<h2>체육관 소리</h2>', '', '20초 녹음');
+const note = (t, el = 'cue2') => $(el).textContent = t;
+async function lock(el, fn) { if (busy) return; busy = true; document.querySelectorAll('nav button,#rows button,#rows input,#train').forEach(b => b.disabled = true); try { await fn(); } catch (e) { note(e.message, el); } busy = false; document.querySelectorAll('nav button,#rows button,#rows input,#train').forEach(b => b.disabled = false); draw(); save(); }
+for (const k of [0, 1]) {
+  $('w' + k).onchange = e => { const v = e.target.value.trim(); if (v && v !== S.names[k]) { S.names[k] = v; if (S.clips[k].length) note('외칠 말을 바꿨습니다. 이전 녹음은 지우고 새로 녹음한 뒤 다시 학습하세요.'); } draw(); save(); };
+  $('r' + k).onclick = () => lock('cue2', async () => {
+    await mic(); let bad = 0; note('준비...'); await wait(1200);
+    for (let i = 0; i < 5; i++) {
+      note(`지금 외치세요: "${S.names[k]}"  (${i + 1}/5)`); const x = await record(2.2), c = KWS.trim(x), srt = []; for (let j = 0; j + 800 < x.length; j += 800) srt.push(KWS.rms(x.subarray(j, j + 800))); srt.sort((a, b) => a - b);
+      const len = c.length / SR, ratio = KWS.rms(c) / (srt[Math.floor(srt.length * .2)] + 1e-6);
+      if (len < 0.25 || len > 1.4 || ratio < 2) bad++; else S.clips[k].push(c);
+      note('좋습니다'); await wait(500);
+    }
+    note(bad ? `5번 중 ${bad}번은 외침이 또렷하지 않아 뺐습니다. 더 크고 짧게 외쳐 다시 녹음해 주세요.` : '5번 모두 녹음했습니다. 다른 사람도 이어서 녹음하세요.');
+  });
+}
+const long = (key, sec, txt) => () => lock('cue2', async () => { await mic(); const t = Date.now(), iv = setInterval(() => note(`${txt} ${Math.max(0, Math.ceil(sec - (Date.now() - t) / 1000))}초`), 250); try { S[key].push(await record(sec)); } finally { clearInterval(iv); } note('녹음했습니다.'); });
+$('r2').onclick = long('other', 15, '두 팀 외침을 빼고 아무 말이나 하세요.'); $('r3').onclick = long('noise', 20, '체육관 소리를 듣고 있습니다.');
+[0, 1, 2, 3].forEach(k => { let armed = 0; $('d' + k).onclick = e => { if (Date.now() - armed > 3000) { armed = Date.now(); e.target.textContent = '정말 지우기'; setTimeout(() => e.target.textContent = '지우기', 3000); return; } if (k < 2) S.clips[k] = []; else S[k === 2 ? 'other' : 'noise'] = []; draw(); save(); }; });
+
+$('train').onclick = () => lock('tmsg', async () => {
+  if (S.clips.some(c => c.length < 5) || secs(S.noise) < 10) throw new Error('아직 녹음이 모자랍니다. 단어마다 5번 이상, 체육관 소리 10초 이상이 필요합니다.');
+  closeMic(); const p = $('prog'); p.hidden = false; p.value = 0; const t0 = Date.now();
+  const prog = v => { p.value = v; const left = (Date.now() - t0) / v * (1 - v) / 1000; note(`학습 중입니다. 약 ${Math.ceil(left / 10) * 10}초 남았습니다.`, 'tmsg'); };
+  const job = { words: S.clips, other: S.other, noise: S.noise };
+  try {
+    S.net = await new Promise((ok, no) => {
+      let w; const local = () => KWS.train({ ...job, onProgress: prog, pause: () => wait(0) }).then(n => ok(n.toJSON()), no);
+      try { w = new Worker('src/train-worker.js'); } catch (e) { return local(); }
+      w.onerror = () => { w.terminate(); local(); };
+      w.onmessage = ({ data: d }) => { if (d.progress) prog(d.progress); else { w.terminate(); d.net ? ok(d.net) : no(new Error(d.error)); } };
+      w.postMessage(job);
+    });
+  } finally { p.hidden = true; }
+  note('학습을 마쳤습니다. 인식 시험으로 확인해 보세요.', 'tmsg');
+});
+
+// ---------- 듣기 ----------
+let det = null, sink = null;
+async function listen(onHit) {
+  if (!S.net) throw new Error('먼저 목소리 등록에서 학습을 해 주세요.');
+  await mic(); det = new KWS.Detector(KWS.Net.fromJSON(S.net), { threshold: S.th });
+  sink = x => det && det.push(x, (p, hit) => { $('ma').style.width = p[1] * 100 + '%'; $('mb').style.width = p[2] * 100 + '%'; if (hit) onHit(hit); }); sinks.add(sink);
+}
+function stop() { if (sink) sinks.delete(sink); sink = det = null; $('listen').textContent = '듣기 시작'; }
+$('th').oninput = e => { S.th = +e.target.value; if (det) det.threshold = S.th; draw(); save(); };
+
+// ---------- 점수판 ----------
+let talking = null;
+function speak(t) { if (!S.say || !window.speechSynthesis) return; const u = talking = new SpeechSynthesisUtterance(t); u.lang = 'ko-KR'; u.rate = 1.1; if (det) det.mute(6); u.onend = u.onerror = () => { if (det && talking === u) det.unmute(); }; speechSynthesis.cancel(); speechSynthesis.speak(u); }
+function point(k, how) { S.score[k]++; S.log.push(k); const b = $('p' + 'ab'[k]); b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 900); $('bmsg').textContent = how; draw(); save(); speak(`${S.score[0]} 대 ${S.score[1]}`); }
+$('pa').onclick = () => point(0, '손으로 올렸습니다.'); $('pb').onclick = () => point(1, '손으로 올렸습니다.');
+$('undo').onclick = () => { const k = S.log.pop(); if (k == null) return; S.score[k]--; $('bmsg').textContent = '한 점 되돌렸습니다.'; draw(); save(); speak(`정정. ${S.score[0]} 대 ${S.score[1]}`); };
+let sure = 0; $('reset').onclick = e => { if (Date.now() - sure > 3000) { sure = Date.now(); e.target.textContent = '한 번 더 누르기'; setTimeout(() => e.target.textContent = '0 대 0으로', 3000); return; } S.score = [0, 0]; S.log = []; $('bmsg').textContent = ''; draw(); save(); };
+$('say').onchange = e => { S.say = e.target.checked; save(); };
+$('listen').onclick = async () => { if (det) { stop(); closeMic(); $('bmsg').textContent = '듣기를 멈췄습니다.'; return; } try { await listen(h => point(h.word, `"${S.names[h.word]}" 들음 (확신 ${Math.round(h.p * 100)}%)`)); $('listen').textContent = '듣기 멈춤'; $('bmsg').textContent = '듣고 있습니다.'; } catch (e) { $('bmsg').textContent = e.message; } };
+
+// ---------- 인식 시험 ----------
+let rec = null, stopTest = false;
+$('start').onclick = async () => {
+  if (busy) { stopTest = true; return; }
+  const cue = (t, c = '') => { $('cue').textContent = t; $('cue').className = c; };
+  const parts = [], keep = x => parts.push(x), ev = []; let cur = null, stray = 0, n = 0;
+  try { await listen(h => { ev.push({ hit: h.word, p: +h.p.toFixed(3), t: n / SR }); if (cur && cur.got == null) cur.got = h.word; else stray++; }); } catch (e) { note(e.message, 'xmsg'); return; }
+  const cnt = x => { n += x.length; }; sinks.add(keep); sinks.add(cnt);
+  busy = true; stopTest = false; $('save').disabled = true; $('start').textContent = '시험 중단'; document.querySelectorAll('nav button').forEach(b => b.disabled = true);
+  const plan = [...Array(6).fill(0), ...Array(6).fill(1), ...Array(6).fill(2)]; for (let i = plan.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [plan[i], plan[j]] = [plan[j], plan[i]]; }
+  const say = ['나이스!', '마이!', '아웃!', '파이팅!', '서브 누구야?', '괜찮아!'], done = [];
+  cue('잠시 뒤 시작합니다'); await wait(3000);
+  for (let i = 0; i < plan.length && !stopTest; i++) {
+    const k = plan[i]; cur = { want: k, got: null, t: n / SR }; ev.push({ want: k, t: cur.t }); note(`${i + 1} / ${plan.length}`, 'xmsg');
+    cue(k < 2 ? S.names[k] + '!' : say.pop(), 'abo'[k]); await wait(4200); done.push(cur); cur = null; cue('쉬세요'); await wait(1300 + Math.random() * 1500);
+  }
+  sinks.delete(keep); sinks.delete(cnt); stop(); closeMic(); busy = false; $('start').textContent = '시험 시작'; document.querySelectorAll('nav button').forEach(b => b.disabled = false);
+  const w = done.filter(d => d.want < 2), ok = w.filter(d => d.got === d.want).length, miss = w.filter(d => d.got == null).length, bad = done.filter(d => d.want === 2 && d.got != null).length + stray;
+  cue(w.length ? `외침 ${w.length}번 중 ${ok}번 맞음` : '시험을 중단했습니다'); note('', 'xmsg');
+  $('res').innerHTML = [['맞게 올린 점수', ok], ['놓친 외침', miss], ['상대 팀으로 잘못 올림', w.length - ok - miss], ['다른 소리에 올라간 헛점수', bad], ['확신 기준', Math.round(S.th * 100) + '%']].map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
+  rec = { parts, ev }; $('save').disabled = !parts.length;
+};
+function wav({ parts, ev }) { // 정답 기록(JSON)을 'note' 청크로 함께 담는다
+  const n = parts.reduce((s, p) => s + p.length, 0), js = new TextEncoder().encode(JSON.stringify({ names: S.names, th: S.th, ev })), jl = js.length + (js.length & 1), b = new ArrayBuffer(52 + n * 2 + jl), v = new DataView(b), t = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  t(0, 'RIFF'); v.setUint32(4, b.byteLength - 8, true); t(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, SR, true); v.setUint32(28, SR * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); t(36, 'data'); v.setUint32(40, n * 2, true);
+  let o = 44; for (const p of parts) for (const s of p) { v.setInt16(o, Math.max(-1, Math.min(1, s)) * 32767, true); o += 2; }
+  t(o, 'note'); v.setUint32(o + 4, js.length, true); new Uint8Array(b, o + 8, js.length).set(js); return new Blob([b], { type: 'audio/wav' });
+}
+$('save').onclick = async () => {
+  const data = wav(rec), filename = 'scoreboard-test.wav';
+  try { if (window.claude && claude.use) { const d = await claude.use('downloads'); if (!d) throw new Error(); await d.save({ filename, data }); } else { const a = document.createElement('a'); a.href = URL.createObjectURL(data); a.download = filename; a.click(); } note('저장했습니다.', 'xmsg'); } catch (e) { note('저장하지 못했습니다.', 'xmsg'); }
+};
+loadS().then(() => { draw(); show(S.net ? 'board' : 'setup'); });
+}</script>
+</body></html>
