@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
 <title>듣는 점수판</title>
-<meta name="claude:search" content="배구 경기에서 팀 이름을 외치면 점수가 올라가는 음성 인식 점수판. 빨강과 파랑으로 나뉜 큰 점수판에 세트 점수, 코트 교체, 서브 순서가 나오고, 목소리와 체육관 소음을 녹음해 학습시키는 화면, 인식률을 재는 시험 화면이 있다. Voice-controlled volleyball scoreboard.">
+<meta name="claude:search" content="배구 경기에서 팀 이름을 외치면 점수가 올라가는 음성 인식 점수판. 블루투스 버튼으로도 점수를 올릴 수 있다. 빨강과 파랑으로 나뉜 큰 점수판에 세트 점수, 코트 교체, 서브 순서가 나오고, 목소리와 체육관 소음을 녹음해 학습시키는 화면, 인식률을 재는 시험 화면이 있다. Voice-controlled volleyball scoreboard.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Noto+Sans+KR:wght@400;700;900&display=swap">
 <style>
@@ -19,6 +19,7 @@ nav button{flex:1;border:0;border-radius:0;padding:8px 4px}
 nav button[aria-current=page]{background:var(--ink);color:#fff}
 main{flex:1;min-height:0;overflow:auto}
 main[hidden]{display:none!important}
+#board:focus{outline:0;box-shadow:none}
 #board{display:flex;flex-direction:column;overflow:hidden}
 .court{flex:1;display:grid;grid-template-columns:1fr 1fr;min-height:260px;position:relative}
 .half{display:flex;flex-direction:column;color:#fff;min-height:0}
@@ -73,6 +74,11 @@ label{display:flex;gap:10px;align-items:center;min-height:44px}input[type=range]
   <h1>경기 설정</h1>
   <p>바꾸면 진행 중인 경기에도 바로 적용됩니다. 점수판에서 팀 아래의 서브 칸을 누르면 서브권을 옮기거나 서브 순서를 하나 넘길 수 있습니다.</p>
   <div id="rrows"></div>
+  <h2 style="margin-top:32px">블루투스 버튼</h2>
+  <p>기기의 블루투스 설정에서 버튼을 먼저 연결하세요. 방향키나 페이지 넘김 키를 보내는 제품은 등록하지 않아도 됩니다. 왼쪽 버튼은 화면 왼쪽 팀, 오른쪽 버튼은 화면 오른쪽 팀 점수를 올리고, 코트를 바꾸면 자동으로 따라 바뀝니다.</p>
+  <p id="kmsg" class="msg" role="status">버튼을 눌러 보세요. 받은 키가 여기에 나옵니다.</p>
+  <div id="krows"></div>
+  <button id="kreset">버튼 등록 초기화</button>
 </div></main>
 
 <main id="setup" hidden><div class="wrap">
@@ -97,6 +103,7 @@ label{display:flex;gap:10px;align-items:center;min-height:44px}input[type=range]
 
 <script src="src/kws.js"></script>
 <script src="src/game.js"></script>
+<script src="src/buttons.js"></script>
 <script>{
 const $ = i => document.getElementById(i), wait = ms => new Promise(r => setTimeout(r, ms)), SR = KWS.SR;
 // ---------- 저장 (이 기기의 IndexedDB) ----------
@@ -109,8 +116,10 @@ const save = () => put('state', S);
 // 경기는 녹음과 따로 저장해 점수마다 큰 녹음을 다시 쓰지 않는다
 let M = { rules: { ...GAME.RULES }, g: GAME.newGame(0), hist: [] };
 const saveGame = () => put('game', M);
+let B = { map: BTN.DEFAULT, used: false }; // 블루투스 버튼 등록
+const saveBtn = () => put('buttons', B);
 const get = (db, k) => new Promise((ok, no) => { const q = db.transaction('s').objectStore('s').get(k); q.onsuccess = () => ok(q.result); q.onerror = no; });
-const loadS = async () => { try { const db = await open, v = await get(db, 'state'), m = await get(db, 'game'); if (v) { S = { ...S, ...v }; S.names[2] ||= UNDO; S.clips[2] ||= []; } if (m) M = { ...M, ...m, rules: { ...GAME.RULES, ...m.rules } }; else if (v && v.score) M.g.score = v.score; } catch (e) { console.warn('불러오기 실패', e); } };
+const loadS = async () => { try { const db = await open, v = await get(db, 'state'), m = await get(db, 'game'), b = await get(db, 'buttons'); if (b) B = { ...B, ...b }; if (v) { S = { ...S, ...v }; S.names[2] ||= UNDO; S.clips[2] ||= []; } if (m) M = { ...M, ...m, rules: { ...GAME.RULES, ...m.rules } }; else if (v && v.score) M.g.score = v.score; } catch (e) { console.warn('불러오기 실패', e); } };
 
 // ---------- 마이크 ----------
 let ctx, stream, sinks = new Set(), level = 0;
@@ -125,8 +134,12 @@ async function mic() {
   const src = ctx.createMediaStreamSource(stream), sp = ctx.createScriptProcessor(2048, 1, 1);
   sp.onaudioprocess = e => { const x = Float32Array.from(e.inputBuffer.getChannelData(0)); level = KWS.rms(x); sinks.forEach(f => f(x)); const w = Math.min(100, Math.max(0, (20 * Math.log10(level + 1e-6) + 70) * 1.5)) + '%'; $('lv').style.width = $('lv2').style.width = w; };
   src.connect(sp); sp.connect(ctx.destination); await ctx.resume();
-  try { await navigator.wakeLock.request('screen'); } catch (e) {}
+  awake();
 }
+// 마이크 없이 버튼만 써도 경기 중에 화면이 꺼지지 않게 한다. 다른 앱에 다녀오면 풀리므로 다시 건다
+let lockRef = null, locking = false;
+async function awake() { if (locking || (lockRef && !lockRef.released) || !navigator.wakeLock || document.hidden) return; locking = true; try { lockRef = await navigator.wakeLock.request('screen'); } catch (e) {} locking = false; }
+document.addEventListener('visibilitychange', awake); document.addEventListener('click', awake);
 function closeMic() { if (stream) stream.getTracks().forEach(t => t.stop()); if (ctx) ctx.close(); stream = ctx = null; $('lv').style.width = $('lv2').style.width = 0; }
 async function record(sec) {
   const parts = []; let n = 0;
@@ -136,7 +149,7 @@ async function record(sec) {
 
 // ---------- 화면 ----------
 const tabs = ['board', 'rules', 'setup', 'test']; let busy = false;
-function show(t) { if (busy) return; stop(); closeMic(); for (const k of tabs) { $(k).hidden = k !== t; $('t-' + k).toggleAttribute('aria-current', false); } $('t-' + t).setAttribute('aria-current', 'page'); }
+function show(t) { if (busy) return; learn(null); stop(); closeMic(); for (const k of tabs) { $(k).hidden = k !== t; $('t-' + k).toggleAttribute('aria-current', false); } $('t-' + t).setAttribute('aria-current', 'page'); }
 for (const k of tabs) $('t-' + k).onclick = () => show(k);
 const canUndo = () => !!S.net && S.net.nOut > 3; // 취소 말까지 학습했는지
 const secs = a => Math.round(a.reduce((s, x) => s + x.length, 0) / SR);
@@ -211,7 +224,7 @@ $('th').oninput = e => { S.th = +e.target.value; if (det) det.threshold = S.th; 
 // ---------- 점수판 ----------
 let talking = null;
 function speak(t, sec = 7) { if (!S.say || !window.speechSynthesis) return; const u = talking = new SpeechSynthesisUtterance(t); u.lang = 'ko-KR'; u.rate = 1.1; if (det) det.mute(sec); u.onend = u.onerror = () => { if (det && talking === u) det.unmute(); }; speechSynthesis.cancel(); speechSynthesis.speak(u); }
-let rest = 0, banT = 0;
+let rest = 0, banT = 0, last = null; // last: 직전 득점(버튼 연속 눌림과 겹친 득점을 거르는 데 쓴다)
 const call = g => (g.swap ? [1, 0] : [0, 1]).map(k => team(k) + ' ' + g.score[k]).join(', ');
 function banner(t, keep) { clearTimeout(banT); $('ban').textContent = t; $('ban').hidden = !t; if (t && !keep) banT = setTimeout(() => $('ban').hidden = true, 12000); }
 function apply(g) { M.hist.push(M.g); if (M.hist.length > 400) M.hist.shift(); M.g = g; drawGame(); saveGame(); }
@@ -227,18 +240,23 @@ function point(k, how) {
   else speak(call(g) + (ev.sideout ? '. ' + team(k) + ' ' + ev.sideout + '번 서브' : ''));
 }
 $('pa').onclick = () => point(0, '손으로 올렸습니다.'); $('pb').onclick = () => point(1, '손으로 올렸습니다.');
-function undo(how) { const g = M.hist.pop(); if (!g) return; const same = g.score.join() === M.g.score.join(); M.g = g; rest = 0; banner(''); $('bmsg').textContent = how; drawGame(); saveGame(); if (!same) speak('정정. ' + call(g)); }
+function undo(how) { const g = M.hist.pop(); if (!g) return; last = null; const same = g.score.join() === M.g.score.join(); M.g = g; rest = 0; banner(''); $('bmsg').textContent = how; drawGame(); saveGame(); if (!same) speak('정정. ' + call(g)); }
 $('undo').onclick = () => undo('한 단계 되돌렸습니다.');
+function score(k, src, how) {
+  const now = Date.now();
+  if (!BTN.accept(last, k, src, now)) { $('bmsg').textContent = '방금 올린 점수와 겹쳐 한 번만 셌습니다.'; return; }
+  last = { k, src, t: now }; point(k, how);
+}
 function heard(h) { // 취소는 세트 직후 쉬는 동안에도 듣는다: 잘못 끝난 세트를 되돌려야 하기 때문
   const how = `"${S.names[h.word]}" 들음 (확신 ${Math.round(h.p * 100)}%)`;
-  if (h.word < 2) { if (Date.now() >= rest) point(h.word, how); }
+  if (h.word < 2) { if (Date.now() >= rest) score(h.word, 'voice', how); }
   else if (GAME.lastWasPoint(M.hist[M.hist.length - 1], M.g)) undo(how + ' 방금 점수를 취소했습니다.');
   else $('bmsg').textContent = how + ' 취소할 점수가 없습니다.';
 }
 for (const k of [0, 1]) $('v' + 'ab'[k]).onclick = () => { const g = GAME.tapServe(M.g, k, M.rules); if (g !== M.g) { apply(g); $('bmsg').textContent = team(k) + ' ' + g.order[k] + '번 서브로 바꿨습니다.'; } };
 $('swap').onclick = () => { apply({ ...M.g, swap: !M.g.swap }); $('bmsg').textContent = '코트를 바꿨습니다.'; };
 $('ban').onclick = () => banner('');
-let sure = 0; $('reset').onclick = e => { if (Date.now() - sure > 3000) { sure = Date.now(); e.target.textContent = '한 번 더 누르기'; setTimeout(() => e.target.textContent = '새 경기', 3000); return; } sure = 0; e.target.textContent = '새 경기'; rest = 0; banner(''); apply({ ...GAME.newGame(0), swap: M.g.swap }); $('bmsg').textContent = '새 경기입니다. 첫 서브 팀의 아래 칸을 눌러 정하세요.'; };
+let sure = 0; $('reset').onclick = e => { if (Date.now() - sure > 3000) { sure = Date.now(); e.target.textContent = '한 번 더 누르기'; setTimeout(() => e.target.textContent = '새 경기', 3000); return; } sure = 0; e.target.textContent = '새 경기'; rest = 0; last = null; banner(''); apply({ ...GAME.newGame(0), swap: M.g.swap }); $('bmsg').textContent = '새 경기입니다. 첫 서브 팀의 아래 칸을 눌러 정하세요.'; };
 $('say').onchange = e => { S.say = e.target.checked; save(); };
 $('listen').onclick = async () => { if (det) { stop(); closeMic(); $('bmsg').textContent = '듣기를 멈췄습니다.'; return; } try { await listen(heard); $('listen').textContent = '듣기 멈춤'; $('bmsg').textContent = canUndo() ? `듣고 있습니다. 잘못 올라가면 "${S.names[2]}"를 외치세요.` : '듣고 있습니다.'; } catch (e) { $('bmsg').textContent = e.message; } };
 
@@ -248,6 +266,30 @@ const opts = [['target', '한 세트 점수', '이 점수에 먼저 도달하면
 $('rrows').innerHTML = opts.map(([k, t, d, o]) => `<div class="row"><div><h2><label for="o-${k}">${t}</label></h2><p>${d}</p></div><div><select id="o-${k}">${o.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div></div>`).join('');
 const drawRules = () => { for (const [k] of opts) $('o-' + k).value = +M.rules[k]; };
 for (const [k] of opts) $('o-' + k).onchange = e => { M.rules[k] = typeof GAME.RULES[k] === 'boolean' ? e.target.value === '1' : +e.target.value; drawGame(); saveGame(); };
+
+// ---------- 블루투스 버튼 ----------
+const roles = [['left', '왼쪽 코트 득점'], ['right', '오른쪽 코트 득점'], ['undo', '되돌리기']]; let learning = null, learnT = 0, undoAt = 0;
+$('krows').innerHTML = roles.map(([r, t]) => `<div class="row"><div><h2>${t}</h2><p id="k-${r}"></p></div><div><button id="l-${r}">버튼 등록</button></div></div>`).join('');
+function drawKeys() { for (const [r] of roles) { $('k-' + r).textContent = B.map[r].length ? '지금 쓰는 키: ' + B.map[r].map(BTN.label).join(', ') : '정해진 버튼이 없습니다.'; $('l-' + r).textContent = learning === r ? '취소' : '버튼 등록'; } }
+function learn(r) { clearTimeout(learnT); learning = r; if (r) { $('kmsg').textContent = `"${roles.find(x => x[0] === r)[1]}"에 쓸 버튼을 누르세요.`; learnT = setTimeout(() => { learn(null); $('kmsg').textContent = '10초 동안 받은 키가 없습니다. 블루투스 연결과 버튼의 모드를 확인하세요.'; }, 10000); } drawKeys(); }
+for (const [r, t] of roles) $('l-' + r).onclick = () => { if (learning === r) { learn(null); $('kmsg').textContent = '등록을 취소했습니다.'; } else learn(r); };
+$('kreset').onclick = () => { learn(null); B.map = BTN.DEFAULT; drawKeys(); saveBtn(); $('kmsg').textContent = '처음 설정으로 돌렸습니다.'; };
+addEventListener('keydown', e => {
+  if (busy || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA)$/.test(e.target.tagName) && !/^(checkbox|range)$/.test(e.target.type)) return;
+  const k = BTN.keyName(e), onRules = !$('rules').hidden; if (!k) return;
+  if (onRules) {
+    if (learning) { e.preventDefault(); const r = learning; B.map = BTN.assign(B.map, r, k); B.used = true; learn(null); saveBtn(); $('kmsg').textContent = `${BTN.label(k)} 키를 "${roles.find(x => x[0] === r)[1]}"에 등록했습니다.`; }
+    else if (e.target.tagName !== 'SELECT') { const r = BTN.role(B.map, k); $('kmsg').textContent = `받은 키: ${BTN.label(k)} (${r ? roles.find(x => x[0] === r)[1] : '등록되지 않음'})`; }
+    return;
+  }
+  const r = $('board').hidden ? null : BTN.role(B.map, k); if (!r) return;
+  e.preventDefault(); if (e.repeat) return; // 길게 눌러도 한 번만
+  awake(); if (!B.used) { B.used = true; saveBtn(); }
+  if (r === 'undo') { if (Date.now() - undoAt >= 1000) { undoAt = Date.now(); undo('버튼으로 되돌렸습니다.'); } return; }
+  const t = GAME.sideTeam(M.g, r); score(t, 'button', team(t) + ' 버튼으로 올렸습니다.');
+});
+// 화면 단추를 누른 뒤에도 블루투스 버튼의 키가 페이지로 오도록 초점을 옮긴다
+$('board').tabIndex = -1; $('board').addEventListener('click', e => { if (e.detail && e.target.tagName !== 'LABEL') $('board').focus({ preventScroll: true }); });
 
 // ---------- 인식 시험 ----------
 let rec = null, stopTest = false;
@@ -288,6 +330,6 @@ $('export').onclick = () => {
   if (!all.length) { note('아직 녹음이 없습니다.', 'emsg'); return; }
   download(wav({ parts: all.map(a => a[1]), ev: [], clips: all.map(([kind, x]) => ({ kind, n: x.length })) }), 'scoreboard-voice.wav', 'emsg');
 };
-loadS().then(() => { draw(); drawRules(); show(S.net ? 'board' : 'setup'); });
+loadS().then(() => { draw(); drawRules(); drawKeys(); show(S.net || B.used ? 'board' : 'setup'); if (!$('board').hidden) $('board').focus({ preventScroll: true }); });
 }</script>
 </body></html>

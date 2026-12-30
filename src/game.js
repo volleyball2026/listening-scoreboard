@@ -35,6 +35,8 @@
   // 말로 취소할 때 쓴다: 바로 앞 상태(prev)가 정확히 1점 전일 때만 참. 코트 교체나 새 경기는 말로 되돌리지 않는다
   const played = g => [...g.past, ...(g.over === null ? [g.score] : [])].reduce((s, p) => s + p[0] + p[1], 0);
   const lastWasPoint = (prev, g) => !!prev && played(g) === played(prev) + 1;
-  const api = { RULES, newGame, point, tapServe, goal, deciding, next, lastWasPoint };
+  // 화면 왼쪽/오른쪽 코트에 지금 있는 팀
+  const sideTeam = (g, side) => (side === 'right') !== g.swap ? 1 : 0;
+  const api = { RULES, newGame, point, tapServe, goal, deciding, next, lastWasPoint, sideTeam };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GAME = api;
 })(typeof self !== 'undefined' ? self : this);
