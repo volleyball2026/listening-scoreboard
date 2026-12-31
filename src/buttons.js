@@ -1,7 +1,7 @@
 // 듣는 점수판 - 블루투스 버튼(키보드 방식 리모컨, 페이지 터너, 키패드, 화면을 미는 링 리모컨) 입력 해석
 (function (root) {
   'use strict';
-  const DEFAULT = { left: ['ArrowLeft', 'ArrowUp', 'PageUp'], right: ['ArrowRight', 'ArrowDown', 'PageDown'], undo: ['Backspace'] };
+  const DEFAULT = { left: ['ArrowLeft', 'ArrowUp', 'PageUp'], right: ['ArrowRight', 'ArrowDown', 'PageDown'], undo: ['Backspace'], check: [] };
   const OLD = { LeftArrow: 'ArrowLeft', RightArrow: 'ArrowRight', UpArrow: 'ArrowUp', DownArrow: 'ArrowDown' };
   const CODE = { 8: 'Backspace', 13: 'Enter', 32: 'Space', 33: 'PageUp', 34: 'PageDown', 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown' };
   const SKIP = /^(Shift|Control|Alt|Meta|CapsLock|Tab|Escape|Fn|Dead)/;
@@ -23,9 +23,9 @@
     return x > y ? (dx < 0 ? 'SwipeLeft' : 'SwipeRight') : (dy < 0 ? 'SwipeUp' : 'SwipeDown');
   }
   const wheel = (dx, dy) => !dx && !dy ? '' : Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'WheelLeft' : 'WheelRight') : (dy < 0 ? 'WheelUp' : 'WheelDown');
-  const role = (map, k) => Object.keys(DEFAULT).find(r => map[r].includes(k)) || null;
+  const role = (map, k) => Object.keys(DEFAULT).find(r => (map[r] || []).includes(k)) || null;
   // 등록한 키는 그 역할의 유일한 키가 되고, 다른 역할에서는 빠진다
-  const assign = (map, r, k) => Object.fromEntries(Object.keys(DEFAULT).map(x => [x, x === r ? [k] : map[x].filter(y => y !== k)]));
+  const assign = (map, r, k) => Object.fromEntries(Object.keys(DEFAULT).map(x => [x, x === r ? [k] : (map[x] || []).filter(y => y !== k)]));
   const label = k => LABEL[k] || k.replace(/^Key|^Digit/, '');
 
   // 이 득점을 받아도 되는지 판단한다. last: 직전 득점 { k, src, t }

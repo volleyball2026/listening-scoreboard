@@ -37,6 +37,8 @@
   const lastWasPoint = (prev, g) => !!prev && played(g) === played(prev) + 1;
   // 화면 왼쪽/오른쪽 코트에 지금 있는 팀
   const sideTeam = (g, side) => (side === 'right') !== g.swap ? 1 : 0;
-  const api = { RULES, newGame, point, tapServe, goal, deciding, next, lastWasPoint, sideTeam };
+  // 마지막 득점이 얼마나 지났는지 읽기 쉬운 말로
+  const ago = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return s < 60 ? s + '초 전' : s < 3600 ? Math.floor(s / 60) + '분 전' : '한참 전'; };
+  const api = { RULES, newGame, point, tapServe, goal, deciding, next, lastWasPoint, sideTeam, ago };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GAME = api;
 })(typeof self !== 'undefined' ? self : this);

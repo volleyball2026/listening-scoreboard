@@ -24,3 +24,8 @@ test('링 리모컨의 미는 동작을 네 방향으로 나눈다', () => {
   A.equal(B.role(B.assign(B.DEFAULT, 'undo', 'SwipeUp'), 'SwipeUp'), 'undo');
 });
 test('코트가 바뀌면 왼쪽 버튼의 팀도 바뀐다', () => { const g = G.newGame(0); A.equal(G.sideTeam(g, 'left'), 0); A.equal(G.sideTeam({ ...g, swap: true }, 'left'), 1); A.equal(G.sideTeam({ ...g, swap: true }, 'right'), 0); });
+test('점수 확인 버튼은 등록해야 쓰고, 예전에 저장한 등록 정보에서도 된다', () => {
+  const old = { left: ['SwipeLeft'], right: ['SwipeRight'], undo: ['SwipeDown'] }; A.equal(B.role(old, 'SwipeUp'), null);
+  const m = B.assign(old, 'check', 'SwipeUp'); A.equal(B.role(m, 'SwipeUp'), 'check'); A.deepEqual([m.left, m.right, m.undo], [old.left, old.right, old.undo]); A.deepEqual(B.DEFAULT.check, []);
+});
+test('마지막 득점 뒤 지난 시간을 말로 바꾼다', () => { A.equal(G.ago(-5), '0초 전'); A.equal(G.ago(20900), '20초 전'); A.equal(G.ago(60000), '1분 전'); A.equal(G.ago(3600000), '한참 전'); });
