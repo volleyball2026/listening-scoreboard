@@ -16,4 +16,11 @@ test('연속 눌림과, 외침과 버튼이 겹친 같은 득점을 거른다', 
   A.equal(B.accept(null, 0, 'button', 0), true); A.equal(B.accept(b, 0, 'button', 2900), false); A.equal(B.accept(b, 1, 'button', 2900), false); A.equal(B.accept(b, 0, 'button', 3000), true);
   A.equal(B.accept(v, 0, 'button', 4000), false); A.equal(B.accept(b, 0, 'voice', 4000), false); A.equal(B.accept(v, 1, 'button', 4000), true); A.equal(B.accept(v, 0, 'button', 6000), true); A.equal(B.accept(v, 0, 'voice', 1500), true);
 });
+test('링 리모컨의 미는 동작을 네 방향으로 나눈다', () => {
+  A.equal(B.swipe(-200, 10, 200), 'SwipeLeft'); A.equal(B.swipe(200, -10, 200), 'SwipeRight'); A.equal(B.swipe(5, -300, 200), 'SwipeUp'); A.equal(B.swipe(5, 300, 200), 'SwipeDown');
+  A.equal(B.swipe(10, 12, 80), ''); A.equal(B.swipe(100, 90, 200), ''); A.equal(B.swipe(200, 0, 2000), 'SwipeRight'); A.equal(B.swipe(200, 0, 4000), '');
+  A.equal(B.wheel(0, 5), 'WheelDown'); A.equal(B.wheel(-9, 2), 'WheelLeft'); A.equal(B.wheel(0, 0), '');
+  for (const k of ['SwipeUp', 'SwipeLeft', 'WheelDown']) A.equal(B.role(B.DEFAULT, k), null); // 등록 전에는 손가락으로 밀어도 점수가 바뀌지 않는다
+  A.equal(B.role(B.assign(B.DEFAULT, 'undo', 'SwipeUp'), 'SwipeUp'), 'undo');
+});
 test('코트가 바뀌면 왼쪽 버튼의 팀도 바뀐다', () => { const g = G.newGame(0); A.equal(G.sideTeam(g, 'left'), 0); A.equal(G.sideTeam({ ...g, swap: true }, 'left'), 1); A.equal(G.sideTeam({ ...g, swap: true }, 'right'), 0); });

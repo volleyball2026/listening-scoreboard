@@ -21,6 +21,7 @@ main{flex:1;min-height:0;overflow:auto}
 main[hidden]{display:none!important}
 #board:focus{outline:0;box-shadow:none}
 #board{display:flex;flex-direction:column;overflow:hidden}
+#board,#board *,.learn,.learn *{touch-action:none;-webkit-user-select:none;user-select:none}
 .court{flex:1;display:grid;grid-template-columns:1fr 1fr;min-height:260px;position:relative}
 .half{display:flex;flex-direction:column;color:#fff;min-height:0}
 .court.swap .half.a{order:2}
@@ -75,8 +76,8 @@ label{display:flex;gap:10px;align-items:center;min-height:44px}input[type=range]
   <p>바꾸면 진행 중인 경기에도 바로 적용됩니다. 점수판에서 팀 아래의 서브 칸을 누르면 서브권을 옮기거나 서브 순서를 하나 넘길 수 있습니다.</p>
   <div id="rrows"></div>
   <h2 style="margin-top:32px">블루투스 버튼</h2>
-  <p>기기의 블루투스 설정에서 버튼을 먼저 연결하세요. 방향키나 페이지 넘김 키를 보내는 제품은 등록하지 않아도 됩니다. 왼쪽 버튼은 화면 왼쪽 팀, 오른쪽 버튼은 화면 오른쪽 팀 점수를 올리고, 코트를 바꾸면 자동으로 따라 바뀝니다.</p>
-  <p id="kmsg" class="msg" role="status">버튼을 눌러 보세요. 받은 키가 여기에 나옵니다.</p>
+  <p>기기의 블루투스 설정에서 버튼을 먼저 연결하세요. 방향키나 페이지 넘김 키를 보내는 제품은 등록하지 않아도 됩니다. 손가락에 끼는 링 리모컨은 아래에서 <b>버튼 등록</b>을 누른 뒤 링의 방향 버튼을 눌러 주세요. 왼쪽 버튼은 화면 왼쪽 팀, 오른쪽 버튼은 화면 오른쪽 팀 점수를 올리고, 코트를 바꾸면 자동으로 따라 바뀝니다.</p>
+  <p id="kmsg" class="msg" role="status">버튼을 눌러 보세요. 받은 신호가 여기에 나옵니다.</p>
   <div id="krows"></div>
   <button id="kreset">버튼 등록 초기화</button>
 </div></main>
@@ -270,24 +271,44 @@ for (const [k] of opts) $('o-' + k).onchange = e => { M.rules[k] = typeof GAME.R
 // ---------- 블루투스 버튼 ----------
 const roles = [['left', '왼쪽 코트 득점'], ['right', '오른쪽 코트 득점'], ['undo', '되돌리기']]; let learning = null, learnT = 0, undoAt = 0;
 $('krows').innerHTML = roles.map(([r, t]) => `<div class="row"><div><h2>${t}</h2><p id="k-${r}"></p></div><div><button id="l-${r}">버튼 등록</button></div></div>`).join('');
-function drawKeys() { for (const [r] of roles) { $('k-' + r).textContent = B.map[r].length ? '지금 쓰는 키: ' + B.map[r].map(BTN.label).join(', ') : '정해진 버튼이 없습니다.'; $('l-' + r).textContent = learning === r ? '취소' : '버튼 등록'; } }
-function learn(r) { clearTimeout(learnT); learning = r; if (r) { $('kmsg').textContent = `"${roles.find(x => x[0] === r)[1]}"에 쓸 버튼을 누르세요.`; learnT = setTimeout(() => { learn(null); $('kmsg').textContent = '10초 동안 받은 키가 없습니다. 블루투스 연결과 버튼의 모드를 확인하세요.'; }, 10000); } drawKeys(); }
+function drawKeys() { for (const [r] of roles) { $('k-' + r).textContent = B.map[r].length ? '지금 쓰는 신호: ' + B.map[r].map(BTN.label).join(', ') : '정해진 버튼이 없습니다.'; $('l-' + r).textContent = learning === r ? '취소' : '버튼 등록'; } }
+function learn(r) { clearTimeout(learnT); learning = r; document.documentElement.classList.toggle('learn', !!r); if (r) { $('kmsg').textContent = `"${roles.find(x => x[0] === r)[1]}"에 쓸 버튼을 누르세요.`; learnT = setTimeout(() => { learn(null); $('kmsg').textContent = '10초 동안 받은 신호가 없습니다. 블루투스 연결을 확인하고 다른 버튼도 눌러 보세요. 소리 크기를 바꾸는 버튼은 쓸 수 없습니다.'; }, 10000); } drawKeys(); }
 for (const [r, t] of roles) $('l-' + r).onclick = () => { if (learning === r) { learn(null); $('kmsg').textContent = '등록을 취소했습니다.'; } else learn(r); };
 $('kreset').onclick = () => { learn(null); B.map = BTN.DEFAULT; drawKeys(); saveBtn(); $('kmsg').textContent = '처음 설정으로 돌렸습니다.'; };
 addEventListener('keydown', e => {
   if (busy || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA)$/.test(e.target.tagName) && !/^(checkbox|range)$/.test(e.target.type)) return;
   const k = BTN.keyName(e), onRules = !$('rules').hidden; if (!k) return;
   if (onRules) {
-    if (learning) { e.preventDefault(); const r = learning; B.map = BTN.assign(B.map, r, k); B.used = true; learn(null); saveBtn(); $('kmsg').textContent = `${BTN.label(k)} 키를 "${roles.find(x => x[0] === r)[1]}"에 등록했습니다.`; }
-    else if (e.target.tagName !== 'SELECT') { const r = BTN.role(B.map, k); $('kmsg').textContent = `받은 키: ${BTN.label(k)} (${r ? roles.find(x => x[0] === r)[1] : '등록되지 않음'})`; }
+    if (learning) { e.preventDefault(); teach(k); }
+    else if (e.target.tagName !== 'SELECT') { const r = BTN.role(B.map, k); $('kmsg').textContent = `받은 신호: ${BTN.label(k)} (${r ? roles.find(x => x[0] === r)[1] : '등록되지 않음'})`; }
     return;
   }
   const r = $('board').hidden ? null : BTN.role(B.map, k); if (!r) return;
   e.preventDefault(); if (e.repeat) return; // 길게 눌러도 한 번만
+  press(r);
+});
+function teach(k) { const r = learning; B.map = BTN.assign(B.map, r, k); B.used = true; learn(null); saveBtn(); $('kmsg').textContent = `"${BTN.label(k)}" 신호를 "${roles.find(x => x[0] === r)[1]}"에 등록했습니다.`; }
+function press(r) {
   awake(); if (!B.used) { B.used = true; saveBtn(); }
   if (r === 'undo') { if (Date.now() - undoAt >= 1000) { undoAt = Date.now(); undo('버튼으로 되돌렸습니다.'); } return; }
   const t = GAME.sideTeam(M.g, r); score(t, 'button', team(t) + ' 버튼으로 올렸습니다.');
-});
+}
+// 링 리모컨: 화면을 미는 동작이나 굴리는 동작으로 들어온다. 등록한 방향만 쓴다
+function motion(k) { if (busy || !k) return; if (learning) teach(k); else if (!$('board').hidden) { const r = BTN.role(B.map, k); if (r) press(r); } }
+let from = null, swiped = false, wheelAt = 0;
+addEventListener('pointerdown', e => { if (e.isPrimary) from = { x: e.clientX, y: e.clientY, t: e.timeStamp }; }, true);
+addEventListener('pointercancel', () => { from = null; }, true);
+addEventListener('pointerup', e => {
+  if (!from || !e.isPrimary) return; const dx = e.clientX - from.x, dy = e.clientY - from.y, k = BTN.swipe(dx, dy, e.timeStamp - from.t); from = null;
+  // 비스듬하거나 느려서 방향을 못 정해도, 밀었으면 누른 것이 아니다
+  if (Math.hypot(dx, dy) >= 30 && (learning || !$('board').hidden)) { swiped = true; setTimeout(() => swiped = false, 50); }
+  if (k) motion(k);
+  else if (learning && !e.target.closest('button')) $('kmsg').textContent = '한 번 톡 누르는 신호가 들어왔습니다. 이 버튼은 쓸 수 없으니 링의 방향 버튼을 눌러 주세요.';
+}, true);
+// 민 자리에 점수 칸이 있어도 눌린 것으로 치지 않는다
+addEventListener('click', e => { if (swiped) { swiped = false; e.preventDefault(); e.stopPropagation(); } }, true);
+// 한 번 굴리면 신호가 여러 번 이어서 오므로 0.4초 쉰 뒤의 첫 신호만 받는다
+addEventListener('wheel', e => { const quiet = e.timeStamp - wheelAt > 400; wheelAt = e.timeStamp; if (quiet) motion(BTN.wheel(e.deltaX, e.deltaY)); }, { passive: true });
 // 화면 단추를 누른 뒤에도 블루투스 버튼의 키가 페이지로 오도록 초점을 옮긴다
 $('board').tabIndex = -1; $('board').addEventListener('click', e => { if (e.detail && e.target.tagName !== 'LABEL') $('board').focus({ preventScroll: true }); });
 
